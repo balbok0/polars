@@ -8,7 +8,7 @@ use polars_utils::version::{
 };
 
 use super::schema::schema_to_metadata_key;
-use super::{ThriftFileMetadata, WriteOptions, to_parquet_schema};
+use super::{SortingColumn, ThriftFileMetadata, WriteOptions, to_parquet_schema};
 use crate::arrow::geo::{FileStatistics, GEO_KEY, geo_key_value};
 use crate::parquet::encryption::encrypt::FileEncryptionProperties;
 use crate::parquet::metadata::{KeyValue, SchemaDescriptor};
@@ -45,6 +45,12 @@ impl<W: Write> FileWriter<W> {
 }
 
 impl<W: Write> FileWriter<W> {
+    /// Declare the sort order of every row group without validating the data.
+    pub fn with_sorting_columns(mut self, sorting_columns: Vec<SortingColumn>) -> Self {
+        self.writer = self.writer.with_sorting_columns(sorting_columns);
+        self
+    }
+
     /// Returns a new [`FileWriter`].
     ///
     /// # Errors

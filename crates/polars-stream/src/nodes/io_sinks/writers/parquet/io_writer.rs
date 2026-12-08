@@ -8,7 +8,7 @@ use polars_io::parquet::encryption::ParquetEncryption;
 use polars_io::parquet::write::BatchedWriter;
 use polars_io::prelude::KeyValueMetadata;
 use polars_parquet::write::{
-    Encoding, FileWriter, SchemaDescriptor, WriteOptions, write_metadata_sidecar,
+    Encoding, FileWriter, SchemaDescriptor, SortingColumn, WriteOptions, write_metadata_sidecar,
 };
 
 use crate::nodes::io_sinks::writers::interface::FileOpenTaskHandle;
@@ -25,6 +25,7 @@ pub struct IOWriter {
     pub key_value_metadata: Option<KeyValueMetadata>,
     pub num_leaf_columns: usize,
     pub encryption: Option<ParquetEncryption>,
+    pub sorting_columns: Vec<SortingColumn>,
 }
 
 impl IOWriter {
@@ -39,6 +40,7 @@ impl IOWriter {
             key_value_metadata,
             num_leaf_columns,
             encryption,
+            sorting_columns,
         } = self;
 
         let encryption_properties = encryption
@@ -49,13 +51,16 @@ impl IOWriter {
         let mut buffered_file = file.as_buffered_writable();
 
         let mut parquet_writer = BatchedWriter::new(
-            std::sync::Mutex::new(FileWriter::try_new_with_parquet_schema(
-                &mut buffered_file,
-                Arc::unwrap_or_clone(arrow_schema),
-                Arc::unwrap_or_clone(schema_descriptor),
-                write_options,
-                encryption_properties,
-            )?),
+            std::sync::Mutex::new(
+                FileWriter::try_new_with_parquet_schema(
+                    &mut buffered_file,
+                    Arc::unwrap_or_clone(arrow_schema),
+                    Arc::unwrap_or_clone(schema_descriptor),
+                    write_options,
+                    encryption_properties,
+                )?
+                .with_sorting_columns(sorting_columns),
+            ),
             encodings,
             write_options,
             false,

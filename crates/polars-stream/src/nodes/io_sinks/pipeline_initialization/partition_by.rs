@@ -56,6 +56,7 @@ pub fn start_partition_sink_pipeline(
                 sinked_paths_callback,
             },
         input_schema: _,
+        sorted,
     } = config
     else {
         unreachable!()
@@ -96,8 +97,12 @@ pub fn start_partition_sink_pipeline(
         io_metrics,
     });
 
-    let file_writer_starter: Arc<dyn FileWriterStarter> =
-        create_file_writer_starter(&file_format, &file_schema, bytes_bufferer_config)?;
+    let file_writer_starter: Arc<dyn FileWriterStarter> = create_file_writer_starter(
+        &file_format,
+        &file_schema,
+        sorted.as_ref(),
+        bytes_bufferer_config,
+    )?;
 
     let mut target_sink_morsel_size = file_writer_starter.target_sink_morsel_size();
 

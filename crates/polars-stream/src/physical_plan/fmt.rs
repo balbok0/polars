@@ -351,7 +351,7 @@ fn visualize_plan_rec(
         },
         PhysNodeKind::InMemorySink { input } => ("in-memory-sink".to_string(), from_ref(input)),
         PhysNodeKind::CallbackSink { input, .. } => ("callback-sink".to_string(), from_ref(input)),
-        PhysNodeKind::FileSink { input, options } => match options.file_format {
+        PhysNodeKind::FileSink { input, options, .. } => match options.file_format {
             #[cfg(feature = "parquet")]
             FileWriteFormat::Parquet(_) => ("parquet-sink".to_string(), from_ref(input)),
             #[cfg(feature = "ipc")]
@@ -361,7 +361,7 @@ fn visualize_plan_rec(
             #[cfg(feature = "json")]
             FileWriteFormat::NDJson(_) => ("ndjson-sink".to_string(), from_ref(input)),
         },
-        PhysNodeKind::PartitionedSink { input, options } => {
+        PhysNodeKind::PartitionedSink { input, options, .. } => {
             let variant = match options.partition_strategy {
                 PartitionStrategyIR::Keyed { .. } => "partition-keyed",
                 PartitionStrategyIR::FileSize => "partition-file-size",

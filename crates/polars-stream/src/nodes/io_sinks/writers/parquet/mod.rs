@@ -6,12 +6,15 @@ use polars_async::executor::{self, TaskMetricAggregator, TaskPriority};
 use polars_async::primitives::connector;
 use polars_buffer::Buffer;
 use polars_core::runtime::ASYNC;
+use polars_core::schema::Schema;
 use polars_error::PolarsResult;
 use polars_io::prelude::{ParquetWriteOptions, get_encodings};
 use polars_parquet::arrow::geo::{GEO_KEY, validate_geo_schema};
 use polars_parquet::write::{
-    CompressedPage, Encoding, SchemaDescriptor, Version, WriteOptions, to_parquet_schema,
+    CompressedPage, Encoding, SchemaDescriptor, SortingColumn, Version, WriteOptions,
+    to_parquet_schema,
 };
+use polars_plan::plans::optimizer::IRSorted;
 use polars_utils::IdxSize;
 use polars_utils::index::NonZeroIdxSize;
 
@@ -31,6 +34,7 @@ pub struct ParquetWriterStarter {
     row_group_schema: ArrowSchemaRef,
     pub initialized_state: std::sync::Mutex<Option<InitializedState>>,
     pub row_group_size: Option<IdxSize>,
+    sorting_columns: Vec<SortingColumn>,
 }
 
 impl ParquetWriterStarter {
@@ -38,6 +42,8 @@ impl ParquetWriterStarter {
         options: Arc<ParquetWriteOptions>,
         arrow_schema: ArrowSchemaRef,
         row_group_schema: ArrowSchemaRef,
+        file_schema: &Schema,
+        sorted: Option<&IRSorted>,
     ) -> PolarsResult<Self> {
         // Metadata that may set its own `geo` key skips the early checks,
         // as that key replaces the derived one.
@@ -50,16 +56,41 @@ impl ParquetWriterStarter {
         {
             validate_geo_schema(&arrow_schema)?;
         }
-        let initialized_state = match &options.encryption {
-            Some(encryption) => {
-                // Check the encrypted columns exist before any file is opened, rather than
-                // when creating the writer for each file.
-                let state = InitializedState::new(&arrow_schema)?;
+        let initialized_state = if options.encryption.is_some() || sorted.is_some() {
+            // Check the encrypted columns exist before any file is opened, rather than
+            // when creating the writer for each file.
+            let state = InitializedState::new(&arrow_schema)?;
+            if let Some(encryption) = &options.encryption {
                 encryption.validate_encrypted_column_names(&state.schema_descriptor)?;
-                Some(state)
-            },
-            None => None,
+            }
+            Some(state)
+        } else {
+            None
         };
+
+        let sorting_columns = sorted
+            .into_iter()
+            .flat_map(|sorted| sorted.0.iter())
+            .map_while(|s| {
+                let dtype = file_schema.get(&s.column)?;
+                if dtype.is_nested() || dtype.is_enum() {
+                    return None;
+                }
+                let column_idx = initialized_state
+                    .as_ref()?
+                    .schema_descriptor
+                    .columns()
+                    .iter()
+                    .position(
+                        |c| matches!(c.path_in_schema.as_slice(), [name] if name == &s.column),
+                    )?;
+                Some(SortingColumn {
+                    column_idx: column_idx.try_into().ok()?,
+                    descending: s.descending?,
+                    nulls_first: !s.nulls_last?,
+                })
+            })
+            .collect();
 
         Ok(Self {
             row_group_size: options
@@ -69,6 +100,7 @@ impl ParquetWriterStarter {
             arrow_schema,
             row_group_schema,
             initialized_state: std::sync::Mutex::new(initialized_state),
+            sorting_columns,
         })
     }
 }
@@ -171,6 +203,7 @@ impl FileWriterStarter for ParquetWriterStarter {
                     key_value_metadata,
                     num_leaf_columns,
                     encryption: self.options.encryption.clone(),
+                    sorting_columns: self.sorting_columns.clone(),
                 }
                 .run(),
             ),

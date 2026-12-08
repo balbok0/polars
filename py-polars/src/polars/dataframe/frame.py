@@ -4241,6 +4241,10 @@ class DataFrame:
         """
         Write to Apache Parquet file.
 
+        The native writer records the known sort-key prefix in row-group
+        `sorting_columns` metadata. Nested and Enum sort keys are not recorded.
+        Sort assertions from `set_sorted` are trusted without checking the data.
+
         Parameters
         ----------
         file

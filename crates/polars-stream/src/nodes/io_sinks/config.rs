@@ -4,6 +4,7 @@ use polars_core::schema::SchemaRef;
 use polars_io::utils::bytes_bufferer::BytesBuffererConfig;
 use polars_plan::dsl::file_provider::FileProviderType;
 use polars_plan::dsl::{FileWriteFormat, SinkTarget, UnifiedSinkArgs};
+use polars_plan::plans::optimizer::IRSorted;
 use polars_utils::pl_path::{CloudScheme, PlRefPath};
 use polars_utils::sys::total_memory;
 
@@ -20,6 +21,7 @@ pub struct IOSinkNodeConfig {
     pub target: IOSinkTarget,
     pub unified_sink_args: UnifiedSinkArgs,
     pub input_schema: SchemaRef,
+    pub sorted: Option<IRSorted>,
 }
 
 impl IOSinkNodeConfig {

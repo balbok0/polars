@@ -2,7 +2,7 @@ use std::io::Write;
 use std::sync::Arc;
 
 use polars_parquet_format::thrift::protocol::TCompactOutputProtocol;
-use polars_parquet_format::{ColumnCryptoMetaData, RowGroup};
+use polars_parquet_format::{ColumnCryptoMetaData, RowGroup, SortingColumn};
 
 use super::indexes::{serialize_column_index, serialize_offset_index};
 use super::page::PageWriteSpec;
@@ -204,6 +204,7 @@ pub struct FileWriter<W: Write> {
     // when the file is written, metadata becomes available, unless the file is encrypted
     metadata: Option<ThriftFileMetadata>,
     encryptor: Option<FileEncryptor>,
+    sorting_columns: Vec<SortingColumn>,
 }
 
 /// Writes a parquet file containing only the header and footer
@@ -281,7 +282,14 @@ impl<W: Write> FileWriter<W> {
             state: State::Initialised,
             metadata: None,
             encryptor,
+            sorting_columns: Vec::new(),
         })
+    }
+
+    /// Declare the sort order of every row group without validating the data.
+    pub fn with_sorting_columns(mut self, sorting_columns: Vec<SortingColumn>) -> Self {
+        self.sorting_columns = sorting_columns;
+        self
     }
 
     /// Writes the header of the file.
@@ -324,7 +332,7 @@ impl<W: Write> FileWriter<W> {
             self.start()?;
         }
         let ordinal = self.row_groups.len();
-        let (group, specs, size) = write_row_group(
+        let (mut group, specs, size) = write_row_group(
             &mut self.writer,
             num_rows,
             self.offset,
@@ -333,6 +341,9 @@ impl<W: Write> FileWriter<W> {
             ordinal,
             self.encryptor.as_mut(),
         )?;
+        if !self.sorting_columns.is_empty() {
+            group.sorting_columns = Some(self.sorting_columns.clone());
+        }
         self.offset += size;
         self.row_groups.push(group);
         self.page_specs.push(specs);

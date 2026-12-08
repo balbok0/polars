@@ -2490,6 +2490,10 @@ naive plan: (run LazyFrame.explain(optimized=True) to see the optimized plan)
         Evaluate the query in streaming mode and write to a Parquet file.
 
         This allows streaming results that are larger than RAM to be written to disk.
+        With `maintain_order=True`, the known sort-key prefix is recorded in
+        row-group `sorting_columns` metadata. Nested and Enum sort keys are not
+        recorded. Sort assertions from `set_sorted` are trusted without checking
+        the data.
 
         .. engine-support:: streaming, distributed
 

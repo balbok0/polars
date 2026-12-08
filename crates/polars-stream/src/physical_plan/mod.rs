@@ -29,6 +29,7 @@ use polars_plan::dsl::{
 };
 use polars_plan::plans::expr_ir::ExprIR;
 use polars_plan::plans::hive::HivePartitionsDf;
+use polars_plan::plans::optimizer::IRSorted;
 use polars_plan::plans::options::{JoinTypeOptionsIR, RuntimeFilter};
 use polars_plan::plans::{AExpr, DataFrameUdf, DynamicPred, ExprProperties, FunctionArgMap, IR};
 use polars_plan::utils::aexpr_to_leaf_names_iter;
@@ -252,11 +253,13 @@ pub enum PhysNodeKind {
     FileSink {
         input: PhysStream,
         options: FileSinkOptions,
+        sorted: Option<IRSorted>,
     },
 
     PartitionedSink {
         input: PhysStream,
         options: PartitionedSinkOptionsIR,
+        sorted: Option<IRSorted>,
     },
 
     SinkMultiple {

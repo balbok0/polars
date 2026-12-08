@@ -5,6 +5,7 @@ use polars_core::schema::SchemaRef;
 use polars_error::PolarsResult;
 use polars_io::utils::bytes_bufferer::BytesBuffererConfig;
 use polars_plan::dsl::FileWriteFormat;
+use polars_plan::plans::optimizer::IRSorted;
 use polars_utils::IdxSize;
 
 use crate::nodes::io_sinks::writers::interface::FileWriterStarter;
@@ -22,6 +23,7 @@ mod parquet;
 pub fn create_file_writer_starter(
     file_format: &FileWriteFormat,
     file_schema: &SchemaRef,
+    sorted: Option<&IRSorted>,
     bytes_bufferer_config: BytesBuffererConfig,
 ) -> PolarsResult<Arc<dyn FileWriterStarter>> {
     Ok(match file_format {
@@ -59,6 +61,8 @@ pub fn create_file_writer_starter(
                 Arc::clone(options),
                 arrow_schema,
                 row_group_schema,
+                file_schema,
+                sorted,
             )?) as _
         },
         #[cfg(feature = "ipc")]

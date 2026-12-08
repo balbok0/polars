@@ -17,7 +17,7 @@ use polars_plan::dsl::{
 };
 use polars_plan::plans::expr_ir::ExprIR;
 use polars_plan::plans::options::JoinOptionsIR;
-use polars_plan::plans::{AExpr, ArenaExprIter, IR, IRAggExpr};
+use polars_plan::plans::{AExpr, ArenaExprIter, IR, IRAggExpr, into_column};
 use polars_plan::prelude::FunctionFlags;
 use polars_plan::utils::aexpr_to_leaf_names_iter;
 use polars_utils::arena::{Arena, Node};
@@ -414,6 +414,7 @@ fn to_graph_rec<'a>(
 
         FileSink {
             input,
+            sorted,
             options:
                 FileSinkOptions {
                     target,
@@ -434,6 +435,7 @@ fn to_graph_rec<'a>(
                 target,
                 unified_sink_args: unified_sink_args.clone(),
                 input_schema,
+                sorted: sorted.clone(),
             };
 
             ctx.add_node_with_metrics(
@@ -444,6 +446,7 @@ fn to_graph_rec<'a>(
 
         PartitionedSink {
             input,
+            sorted,
             options:
                 PartitionedSinkOptionsIR {
                     base_path,
@@ -469,6 +472,7 @@ fn to_graph_rec<'a>(
             let input_schema = input.output_schema(ctx.phys_sm).clone();
             let input_key = to_graph_rec(input.node, ctx)?;
 
+            let mut sorted = sorted.clone();
             let file_schema: SchemaRef;
             let mut hstack_keys: Option<HStackColumns> = None;
             let mut include_keys_in_file = false;
@@ -480,6 +484,26 @@ fn to_graph_rec<'a>(
                     keys_pre_grouped: _,
                 } => {
                     include_keys_in_file = *include_keys;
+
+                    if let Some(sorted) = sorted.as_mut() {
+                        // Direct partition keys are constant within each output file.
+                        sorted.0 = sorted
+                            .0
+                            .iter()
+                            .take_while(|s| {
+                                !keys.iter().any(|e| {
+                                    e.output_name() == &s.column
+                                        && into_column(e.node(), ctx.expr_arena) != Some(&s.column)
+                                })
+                            })
+                            .filter(|s| {
+                                !keys.iter().any(|e| {
+                                    into_column(e.node(), ctx.expr_arena) == Some(&s.column)
+                                })
+                            })
+                            .cloned()
+                            .collect();
+                    }
 
                     let mut key_schema = Schema::with_capacity(keys.len());
 
@@ -575,6 +599,7 @@ fn to_graph_rec<'a>(
                 target,
                 unified_sink_args: unified_sink_args.clone(),
                 input_schema,
+                sorted,
             };
 
             ctx.add_node_with_metrics(

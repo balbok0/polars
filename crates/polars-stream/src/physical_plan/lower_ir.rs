@@ -474,14 +474,32 @@ fn lower_ir_inner(
                 // is done against a configured TargetSinkMorselSize.
                 disable_morsel_split.get_or_insert(true);
                 let options = options.clone();
+                let sorted = ctx
+                    .sortedness
+                    .get(*input)
+                    .filter(|_| options.unified_sink_args.maintain_order)
+                    .cloned();
                 let input = lower_ir!(*input)?;
-                PhysNodeKind::FileSink { input, options }
+                PhysNodeKind::FileSink {
+                    input,
+                    options,
+                    sorted,
+                }
             },
 
             SinkTypeIR::Partitioned(options) => {
                 let options = options.clone();
+                let sorted = ctx
+                    .sortedness
+                    .get(*input)
+                    .filter(|_| options.unified_sink_args.maintain_order)
+                    .cloned();
                 let input = lower_ir!(*input)?;
-                PhysNodeKind::PartitionedSink { input, options }
+                PhysNodeKind::PartitionedSink {
+                    input,
+                    options,
+                    sorted,
+                }
             },
         },
 

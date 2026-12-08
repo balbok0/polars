@@ -32,6 +32,7 @@ use polars_arrow::bitmap::Bitmap;
 use polars_arrow::datatypes::*;
 use polars_arrow::types::{NativeType, days_ms, i256};
 use polars_config::config;
+pub use polars_parquet_format::SortingColumn;
 use polars_utils::float16::pf16;
 use polars_utils::pl_str::PlSmallStr;
 pub use utils::write_def_levels;
